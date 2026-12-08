@@ -90,9 +90,11 @@ static bool isThemeTid(uint64_t tid) {
            tid == 0x0100000000001001ull;
 }
 
-static bool hasSzsFiles(const std::string& dir, int depth = 2) {
+static bool hasSzsFiles(const std::string& dir, int depth = 1) {
     if (!dirExists(dir) || depth < 0) return false;
+    int checked = 0;
     for (const auto& e : listDir(dir, false)) {
+        if (++checked > 48) break;
         std::string full = joinPath(dir, e.name);
         if (e.isDir) {
             if (depth > 0 && hasSzsFiles(full, depth - 1)) return true;
@@ -103,6 +105,22 @@ static bool hasSzsFiles(const std::string& dir, int depth = 2) {
     return false;
 }
 
+static int64_t fastContentMtime(const std::string& dir) {
+    int64_t best = fileMTime(dir);
+    auto check = [&](const char* sub) {
+        int64_t t = fileMTime(joinPath(dir, sub));
+        if (t > best) best = t;
+    };
+    check("exefs.nsp");
+    check("flags/boot2.flag");
+    check("boot2.flag");
+    check("romfs");
+    check("romfs/lyt");
+    check("exefs");
+    check("cheats");
+    return best;
+}
+
 void scanEnvironment(Environment& env) {
     env.contents.clear();
     env.overlays.clear();
@@ -111,15 +129,23 @@ void scanEnvironment(Environment& env) {
     env.themeTids.clear();
 
     // 1. Scan /atmosphere/contents/
-    for (const auto& e : listDir(paths::Contents, true)) {
-        if (!e.isDir) continue;
+    for (const auto& e : listDir(paths::Contents, false)) {
         uint64_t tid = 0;
         if (e.name.size() != 16 || !parseHexU64(e.name, tid)) continue;
+        std::string fullPath = joinPath(paths::Contents, e.name);
+        if (!dirExists(fullPath)) continue;
 
         ContentEntry c;
         c.tid = tid;
-        c.path = joinPath(paths::Contents, e.name);
-        c.name = titleDisplay(tid);
+        c.path = fullPath;
+        // Avoid calling nsGetApplicationControlData for every mod folder during startup scan
+        auto& sig = signatures();
+        auto sit = sig.titles.find(tid);
+        if (sit != sig.titles.end()) c.name = sit->second;
+        else {
+            std::string bn = builtinTitleName(tid);
+            c.name = bn.empty() ? hex16(tid) : bn;
+        }
         c.hasExefsNsp = fileExists(joinPath(c.path, "exefs.nsp"));
         c.hasExefsDir = dirExists(joinPath(c.path, "exefs"));
         c.hasRomfs = dirExists(joinPath(c.path, "romfs")) || fileExists(joinPath(c.path, "romfs.bin"));
@@ -131,12 +157,12 @@ void scanEnvironment(Environment& env) {
         std::string flagOffOld = joinPath(c.path, "boot2.flag.fnsd-off");
         c.boot2 = fileExists(flagNew) || fileExists(flagOld);
         c.disabledByUs = !c.boot2 && (fileExists(flagOff) || fileExists(flagOffOld));
-        c.mtime = newestMTime(c.path, 2);
+        c.mtime = fastContentMtime(c.path);
 
         // Check for custom themes (romfs/lyt/*.szs in system applets like qlaunch)
         if (isThemeTid(tid) && c.hasRomfs) {
             std::string lyt = joinPath(c.path, "romfs/lyt");
-            if (hasSzsFiles(lyt, 1) || hasSzsFiles(joinPath(c.path, "romfs"), 1)) {
+            if (hasSzsFiles(lyt, 0) || hasSzsFiles(joinPath(c.path, "romfs"), 0)) {
                 env.themeInstalled = true;
                 env.themeTids.push_back(tid);
                 if (c.mtime > env.themeMtime) env.themeMtime = c.mtime;

@@ -597,7 +597,7 @@ bool parseReportFile(const std::string& path, Source src, CrashReport& r, std::s
     int64_t fileTs = fileMTime(path);
 
     std::string data;
-    if (!readFile(path, data, 4u * 1024u * 1024u)) {
+    if (!readFile(path, data, 256u * 1024u)) {
         r.parseError = "Não foi possível ler o arquivo";
         if (r.timestamp == 0) r.timestamp = fileTs;
         return false;
@@ -620,7 +620,7 @@ bool parseReportFile(const std::string& path, Source src, CrashReport& r, std::s
 
 bool loadRawText(const CrashReport& r, std::string& out) {
     std::string data;
-    if (!readFile(r.path, data, 2u * 1024u * 1024u)) {
+    if (!readFile(r.path, data, 256u * 1024u)) {
         out = "Não foi possível ler " + displayPath(r.path);
         return false;
     }

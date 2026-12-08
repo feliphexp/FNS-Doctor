@@ -116,6 +116,8 @@ private:
     // SDL / Fonts
     bool initialized_ = false;
     bool exitRequested_ = false;
+    bool initialLoadPending_ = true;
+    int frameCount_ = 0;
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
     TTF_Font* fontTitle_ = nullptr;

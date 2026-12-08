@@ -71,8 +71,12 @@ App::~App() {
 }
 
 bool App::init() {
-    if (SDL_Init(SDL_INIT_VIDEO) < 0) return false;
-    if (TTF_Init() < 0) return false;
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0) return false;
+    if (TTF_Init() < 0) {
+        SDL_Quit();
+        return false;
+    }
 
     window_ = SDL_CreateWindow("FNS Doctor",
                                SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -98,8 +102,9 @@ bool App::init() {
     padInitializeDefault(&pad_);
     hidInitializeTouchScreen();
 
-    queryVersions(env_);
-    reloadAll(true);
+    // Defer SD card scan until after frame 1 renders so the screen never stays black
+    initialLoadPending_ = true;
+    frameCount_ = 0;
 
     initialized_ = true;
     return true;
@@ -1382,6 +1387,16 @@ void App::handleToolsInput(u64 kDown) {
 // ---------------------------------------------------------------------------
 void App::run() {
     while (appletMainLoop() && !exitRequested_) {
+        ++frameCount_;
+
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_QUIT) {
+                exitRequested_ = true;
+                return;
+            }
+        }
+
         padUpdate(&pad_);
         u64 kDown = padGetButtonsDown(&pad_);
         u64 kHeld = padGetButtons(&pad_);
@@ -1400,21 +1415,40 @@ void App::run() {
             prevTouchActive_ = false;
         }
 
-        handleInput(kDown, kHeld, tapped, tx, ty);
+        if (initialLoadPending_ && frameCount_ >= 2) {
+            initialLoadPending_ = false;
+            queryVersions(env_);
+            reloadAll(true);
+        }
+
+        if (!initialLoadPending_) {
+            handleInput(kDown, kHeld, tapped, tx, ty);
+        } else if (kDown & HidNpadButton_Plus) {
+            exitRequested_ = true;
+        }
 
         // Render frame
         hits_.clear();
-        drawRect(0, 0, kScreenW, kScreenH, kBgMain);
+        SDL_SetRenderDrawColor(renderer_, kBgMain.r, kBgMain.g, kBgMain.b, 255);
+        SDL_RenderClear(renderer_);
         renderHeader();
         renderSidebar();
 
-        switch (activeTab_) {
-            case Tab::Diagnosis: renderDiagnosisTab(); break;
-            case Tab::Timeline:  renderTimelineTab(); break;
-            case Tab::Technical: renderTechnicalTab(); break;
-            case Tab::Compare:   renderCompareTab(); break;
-            case Tab::Tools:     renderToolsTab(); break;
-            default: break;
+        if (initialLoadPending_) {
+            drawRect(kContentX, kContentY + 80, kContentW, 180, kBgCard);
+            drawOutline(kContentX, kContentY + 80, kContentW, 180, kAccent, 2);
+            drawText(fontTitle_, "FNS Doctor — Analisando cartão SD...", kContentX + 32, kContentY + 124, kAccent);
+            drawText(fontBody_, "Lendo relatórios em /atmosphere/crash_reports, fatal_errors e erpt_reports...",
+                     kContentX + 32, kContentY + 172, kTextSec);
+        } else {
+            switch (activeTab_) {
+                case Tab::Diagnosis: renderDiagnosisTab(); break;
+                case Tab::Timeline:  renderTimelineTab(); break;
+                case Tab::Technical: renderTechnicalTab(); break;
+                case Tab::Compare:   renderCompareTab(); break;
+                case Tab::Tools:     renderToolsTab(); break;
+                default: break;
+            }
         }
 
         renderFooter();
