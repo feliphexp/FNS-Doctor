@@ -209,6 +209,16 @@ static void parseCreportText(const std::string& text, CrashReport& r) {
                         r.errorCode = errorCodeFromResult(r.result);
                     }
                     sawSomething = true;
+                } else if (k == "Program ID" || k == "Title ID" || k == "Program Id") {
+                    uint64_t tid = 0;
+                    if (parseHexU64(val, tid)) { r.programId = tid; r.hasProgramId = true; }
+                    sawSomething = true;
+                } else if (k == "Process Name") {
+                    r.processName = val;
+                    sawSomething = true;
+                } else if (k == "Firmware") {
+                    r.osVersion = val;
+                    r.fields.push_back({k, val});
                 } else {
                     r.fields.push_back({k, val});
                 }
@@ -218,6 +228,24 @@ static void parseCreportText(const std::string& text, CrashReport& r) {
 
         // Indented lines
         std::string k, val;
+        if (section == "Stack Trace") {
+            if (splitKeyValue(line, k, val) && startsWith(k, "ReturnAddress")) {
+                Address a = parseAddress(val);
+                if (a.valid && a.addr != 0) r.stackTrace.push_back(a);
+            }
+            continue;
+        }
+        if (section == "General Purpose Registers") {
+            if (splitKeyValue(line, k, val)) {
+                Address a = parseAddress(val);
+                r.registers.push_back({k, val});
+                if (k == "PC") r.pc = a;
+                else if (k == "LR") r.lr = a;
+                else if (k == "SP") r.sp = a;
+                else if (k == "FP") r.fp = a;
+            }
+            continue;
+        }
         if (section == "Module Info") {
             if (startsWith(line, "Module") && endsWith(line, ":")) {
                 r.modules.push_back(ModuleInfo{});

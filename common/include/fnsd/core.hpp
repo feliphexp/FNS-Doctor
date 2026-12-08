@@ -12,7 +12,7 @@
 
 namespace fnsd {
 
-constexpr const char* kVersion = "1.0.1";
+constexpr const char* kVersion = "1.0.2";
 
 // ===========================================================================
 // Reports
@@ -320,7 +320,7 @@ class ReportStore {
 public:
     std::vector<CrashReport> entries;   // newest first
     std::vector<ReportGroup> groups;
-    int maxPerFolder = 80;
+    int maxPerFolder = 200;
 
     void scan(bool includeArchive = true);
     void buildGroups(bool collapseRepeats);

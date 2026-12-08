@@ -7,12 +7,33 @@ namespace fnsd {
 
 namespace {
 
+int64_t extractFilenameTimestamp(const std::string& name) {
+    size_t us = name.find('_');
+    if (us == std::string::npos || us < 9 || us > 12) return 0;
+    for (size_t i = 0; i < us; ++i) {
+        if (!isdigit((unsigned char)name[i])) return 0;
+    }
+    long long ts = atoll(name.substr(0, us).c_str());
+    return ts > 1000000000LL ? (int64_t)ts : 0;
+}
+
 void scanFolder(const std::string& folder, Source src, bool archived, int maxFiles, std::vector<CrashReport>& out) {
     if (!dirExists(folder)) return;
     auto files = listDir(folder, true);
-    // Sort newest first before parsing so maxFiles keeps the most recent ones
-    std::sort(files.begin(), files.end(), [](const DirEntry& a, const DirEntry& b) {
-        if (a.mtime != b.mtime) return a.mtime > b.mtime;
+    int64_t maxValidTs = nowPosix() + 86400; // ignore bogus future FAT32 mtimes
+
+    auto effectiveTs = [maxValidTs](const DirEntry& e) -> int64_t {
+        int64_t fnTs = extractFilenameTimestamp(e.name);
+        if (fnTs > 0) return fnTs;
+        if (e.mtime > 0 && e.mtime <= maxValidTs) return e.mtime;
+        return 0;
+    };
+
+    // Sort newest first by filename POSIX timestamp (primary) then valid mtime then name
+    std::sort(files.begin(), files.end(), [&](const DirEntry& a, const DirEntry& b) {
+        int64_t ta = effectiveTs(a);
+        int64_t tb = effectiveTs(b);
+        if (ta != tb) return ta > tb;
         return a.name > b.name;
     });
 
@@ -20,14 +41,17 @@ void scanFolder(const std::string& folder, Source src, bool archived, int maxFil
     for (const auto& f : files) {
         if (f.isDir) continue;
         if (f.size == 0) continue;
-        // Skip hidden/temp files
-        if (startsWith(f.name, ".") || endsWith(f.name, ".tmp")) continue;
+        // Skip hidden/temp/image files (Atmosphere saves .jpg screenshots next to .log)
+        std::string low = toLower(f.name);
+        if (startsWith(f.name, ".") || endsWith(low, ".tmp") ||
+            endsWith(low, ".jpg") || endsWith(low, ".jpeg") || endsWith(low, ".png")) continue;
         // Skip Atmosphere's own crash_reports/dumps/ or non-report files if any
-        if (src == Source::Crash && !(endsWith(toLower(f.name), ".log") || endsWith(toLower(f.name), ".txt"))) continue;
+        if (src == Source::Crash && !(endsWith(low, ".log") || endsWith(low, ".txt"))) continue;
 
         CrashReport r;
         r.archived = archived;
         parseReportFile(joinPath(folder, f.name), src, r);
+        if (r.timestamp > maxValidTs) r.timestamp = 0;
         out.push_back(std::move(r));
         if (++added >= maxFiles) break;
     }

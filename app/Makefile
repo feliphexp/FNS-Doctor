@@ -20,7 +20,7 @@ ROMFS		:=	romfs
 
 APP_TITLE	:=	FNS Doctor
 APP_AUTHOR	:=	FNS
-APP_VERSION	:=	1.0.1
+APP_VERSION	:=	1.0.2
 ICON		:=	icon.jpg
 
 #---------------------------------------------------------------------------------
