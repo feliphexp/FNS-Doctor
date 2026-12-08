@@ -1,0 +1,11 @@
+# Build outputs
+**/build/
+*.elf
+*.nacp
+*.nro
+*.ovl
+*.map
+*.o
+*.d
+dist/
+*.zip

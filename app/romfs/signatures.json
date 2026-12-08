@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "titles": {
+    "0100000000001000": "Menu HOME (qlaunch)",
+    "010000000000100C": "Overlay do sistema (overlayDisp)",
+    "010000000000100D": "Álbum / hbmenu",
+    "420000000007E51A": "nx-ovlloader (Tesla)",
+    "010000000000BD00": "MissionControl",
+    "00FF0000636C6BFF": "sys-clk",
+    "420000000000000B": "sys-patch",
+    "0000000000534C56": "SaltyNX",
+    "0100000000000352": "emuiibo",
+    "4200000000000010": "ldn_mitm",
+    "690000000000000D": "sys-con",
+    "00FF0000A53BB665": "SysDVR",
+    "420000000000000E": "sys-ftpd",
+    "0100000000000F12": "Fizeau"
+  },
+  "errors": {
+    "2162-0002": {
+      "name": "Crash de aplicação / userland",
+      "explanation": "O programa sofreu uma exceção fatal (acesso inválido à memória ou abort). Causas comuns: tema incompatível no qlaunch, sysmodule desatualizado, mods/cheats ou cartão SD corrompido."
+    },
+    "2168-0002": {
+      "name": "Abort de userland (exceção)",
+      "explanation": "Um processo do sistema ou homebrew abortou após falha de memória ou exceção interna. Verifique sysmodules e overlays recentes."
+    },
+    "2001-0123": {
+      "name": "SessionClosed",
+      "explanation": "A comunicação com um serviço do sistema foi interrompida porque o serviço encerrou ou travou."
+    },
+    "2002-2060": {
+      "name": "SdCardAccessFailed",
+      "explanation": "Erro ao ler/gravar o cartão SD. Verifique encaixe, saúde do SD e evite formatação exFAT."
+    },
+    "2155-8007": {
+      "name": "Bloqueio de servidores Nintendo (DNS MITM / 90DNS)",
+      "explanation": "O console tentou se conectar a um servidor da Nintendo que está bloqueado intencionalmente pelo DNS MITM/Exosphere. Normal em consoles desbloqueados."
+    }
+  },
+  "rules": [
+    {
+      "id": "qlaunch_theme_loop",
+      "title": "Tema customizado quebrando o Menu HOME (qlaunch)",
+      "explanation": "O Menu HOME (0100000000001000) travou enquanto há um tema instalado em /atmosphere/contents/. Após atualizar o firmware, temas antigos causam crash imediato no boot.",
+      "severity": "high",
+      "priority": 95,
+      "match": {
+        "program_ids": ["0100000000001000"],
+        "requires_theme": true
+      },
+      "steps": [
+        "Mova o tema para quarentena usando o botão abaixo",
+        "Reinicie o console para voltar ao Menu HOME padrão",
+        "Se quiser o tema de volta, reinstale uma versão compatível com o firmware atual"
+      ],
+      "actions": [
+        { "type": "quarantine_theme", "label": "Mover tema para quarentena" }
+      ]
+    },
+    {
+      "id": "missioncontrol_fw_mismatch",
+      "title": "MissionControl incompatível com o firmware atual",
+      "explanation": "O sysmodule MissionControl (010000000000BD00) precisa ser atualizado a cada grande atualização do Horizon OS (módulo Bluetooth).",
+      "severity": "high",
+      "priority": 92,
+      "match": {
+        "program_ids": ["010000000000BD00"]
+      },
+      "steps": [
+        "Desative o MissionControl temporariamente abaixo",
+        "Baixe a versão mais recente do MissionControl no GitHub"
+      ],
+      "actions": [
+        { "type": "disable_sysmodule", "target": "010000000000BD00", "label": "Desativar MissionControl no boot" }
+      ]
+    },
+    {
+      "id": "ovlloader_crash",
+      "title": "Crash no Tesla / nx-ovlloader",
+      "explanation": "O carregador de overlays (Tesla) falhou. Isso geralmente é causado por um overlay (.ovl) desatualizado ou por excesso de memória usada em /switch/.overlays/.",
+      "severity": "medium",
+      "priority": 88,
+      "match": {
+        "program_ids": ["420000000007E51A", "010000000000100C"]
+      },
+      "steps": [
+        "Quarentene o overlay mais recente ou desative o nx-ovlloader",
+        "Atualize o ultrahand / Tesla Menu e os arquivos .ovl"
+      ],
+      "actions": [
+        { "type": "quarantine_overlay", "label": "Quarentenar overlay mais recente" },
+        { "type": "disable_sysmodule", "target": "420000000007E51A", "label": "Desativar nx-ovlloader (Tesla)" }
+      ]
+    },
+    {
+      "id": "saltynx_game_conflict",
+      "title": "Possível conflito com SaltyNX / patches de FPS",
+      "explanation": "O SaltyNX (0000000000534C56) injeta código nos jogos (FPSLocker, ReverseNX). Alguns jogos ou updates novos podem travar com o SaltyNX ativo.",
+      "severity": "medium",
+      "priority": 85,
+      "match": {
+        "program_ids": ["0000000000534C56"]
+      },
+      "steps": [
+        "Desative o SaltyNX no boot ou adicione o jogo na lista de exceções do SaltyNX"
+      ],
+      "actions": [
+        { "type": "disable_sysmodule", "target": "0000000000534C56", "label": "Desativar SaltyNX no boot" }
+      ]
+    },
+    {
+      "id": "sys_oom_sessions",
+      "title": "Falta de memória ou sessões no sistema",
+      "explanation": "O kernel ou o gerenciador de serviços ficou sem recursos disponíveis. Desative sysmodules que você não usa constantemente.",
+      "severity": "high",
+      "priority": 86,
+      "match": {
+        "error_codes": ["2001-0007", "2001-0103", "2001-0104", "2001-0105", "2001-0132", "2021-0003", "2021-0005"]
+      },
+      "steps": [
+        "Acesse a aba Ferramentas e desative sysmodules extras",
+        "Evite manter mais de 3 ou 4 sysmodules ativos simultaneamente"
+      ]
+    },
+    {
+      "id": "loader_sigpatches",
+      "title": "Assinatura inválida (sigpatches / sys-patch)",
+      "explanation": "O Loader bloqueou o conteúdo por assinatura NCA/ACID inválida. Atualize os sigpatches ou instale/ative o sysmodule sys-patch.",
+      "severity": "high",
+      "priority": 90,
+      "match": {
+        "error_codes": ["2009-0011", "2009-0012", "2009-0054"]
+      },
+      "steps": [
+        "Verifique se o sys-patch está instalado e ativo",
+        "Atualize os sigpatches para a versão atual do Atmosphère e HOS"
+      ]
+    },
+    {
+      "id": "game_mods_conflict",
+      "title": "Conflito de mods ou cheats no jogo",
+      "explanation": "O jogo travou e existem arquivos de modificação (romfs/exefs/cheats) em /atmosphere/contents/ para este Title ID.",
+      "severity": "medium",
+      "priority": 82,
+      "match": {
+        "title_kinds": ["application"],
+        "requires_mods": true
+      },
+      "steps": [
+        "Mova os mods/cheats deste jogo para quarentena para testar",
+        "Verifique se os mods são compatíveis com a versão/update atual do jogo"
+      ],
+      "actions": [
+        { "type": "quarantine_mods", "target": "$content_dir", "label": "Mover mods/cheats do jogo para quarentena" }
+      ]
+    },
+    {
+      "id": "dns_mitm_normal",
+      "title": "Conexão bloqueada pelo DNS MITM (comportamento esperado)",
+      "explanation": "Este erro ERPT indica apenas que o bloqueio de telemetria/servidores da Nintendo (DNS MITM) impediu o console de falar com a Nintendo. Não é um defeito.",
+      "severity": "low",
+      "priority": 80,
+      "match": {
+        "error_codes": ["2155-8007", "2124-4007", "2124-4508"]
+      },
+      "steps": [
+        "Nenhuma ação necessária — você pode marcar como Resolvido ou Arquivar"
+      ]
+    }
+  ]
+}
